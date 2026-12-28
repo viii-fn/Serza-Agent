@@ -102,7 +102,11 @@ public sealed class DeviceStore
         // Published binary launched outside a source checkout: store per-user settings and keys
         // in the OS application-data folder (~/.config/SerzaAgent on Linux, %AppData%\SerzaAgent
         // on Windows, ~/Library/Application Support/SerzaAgent on macOS) instead of CWD.
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        // DoNotVerify: on Unix GetFolderPath returns "" when ~/.config does not exist on disk yet
+        // (e.g. first launch on a fresh user account); we create the directory ourselves.
+        var appData = Environment.GetFolderPath(
+            Environment.SpecialFolder.ApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify);
         if (!string.IsNullOrWhiteSpace(appData))
         {
             return Path.Combine(appData, "SerzaAgent");
