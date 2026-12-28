@@ -484,6 +484,9 @@ $RECYCLE.BIN/
 # Serza backend runtime data (contains per-device keys — never commit)
 backend/data/
 
+# Self-contained release binaries and archives from scripts/publish.sh
+dist/
+
 # Next.js frontend
 .next/
 out/
