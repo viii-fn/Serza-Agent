@@ -17,6 +17,8 @@ public sealed class DeviceStore
     private PersistedDeviceData _data;
     private readonly LinkedList<ActivityEntry> _activity = new();
     private long _activitySequence;
+    private readonly bool _storeFileExistedAtStartup;
+    private bool _autoSeedChecked;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -33,8 +35,9 @@ public sealed class DeviceStore
         _logger = logger;
         _dataDirectory = configuration["Serza:DataDirectory"]
             ?? Environment.GetEnvironmentVariable("SERZA_DATA_DIR")
-            ?? Path.Combine(environment.ContentRootPath, "data");
+            ?? ResolveDefaultDataDirectory(environment.ContentRootPath);
         _dataFile = Path.Combine(_dataDirectory, "devices.json");
+        _storeFileExistedAtStartup = File.Exists(_dataFile);
         _data = LoadFromDisk();
     }
 
@@ -78,6 +81,24 @@ public sealed class DeviceStore
         }
     }
 
+    private static string ResolveDefaultDataDirectory(string contentRootPath)
+    {
+        // Always store under backend/data (gitignored) regardless of whether the process
+        // was launched from backend/ or the repo root.
+        if (File.Exists(Path.Combine(contentRootPath, "SerzaAgent.csproj")))
+        {
+            return Path.Combine(contentRootPath, "data");
+        }
+
+        var nestedBackend = Path.Combine(contentRootPath, "backend");
+        if (File.Exists(Path.Combine(nestedBackend, "SerzaAgent.csproj")))
+        {
+            return Path.Combine(nestedBackend, "data");
+        }
+
+        return Path.Combine(contentRootPath, "backend", "data");
+    }
+
     public static string GenerateKey()
         => "srza_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
@@ -117,6 +138,7 @@ public sealed class DeviceStore
     private async Task<List<TailnetDeviceInfo>> GetAllDeviceInfoAsync(CancellationToken ct)
     {
         var snapshot = await _tailscale.GetStatusAsync(ct: ct);
+        EnsureFirstRunDemoSeed(snapshot.Summary.IsRunning);
         List<DemoDeviceRecord> demoDevices;
         lock (_gate)
         {
@@ -351,7 +373,8 @@ public sealed class DeviceStore
         string operation, // "status" or "exec"
         string? deviceKey,
         string toolName,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? detail = null)
     {
         if (string.IsNullOrWhiteSpace(deviceIdentifier))
         {
@@ -430,7 +453,8 @@ public sealed class DeviceStore
                 reason = $"Access granted ({policy.AccessLevel}, key check disabled for this device).";
             }
 
-            RecordActivityLocked("mcp", toolName, device, allowed ? "allowed" : "denied", reason);
+            var logReason = string.IsNullOrWhiteSpace(detail) ? reason : $"{reason} | {detail}";
+            RecordActivityLocked("mcp", toolName, device, allowed ? "allowed" : "denied", logReason);
         }
 
         return allowed
@@ -450,11 +474,48 @@ public sealed class DeviceStore
     public async Task<TailnetStatusSummary> GetStatusSummaryAsync(CancellationToken ct = default)
         => (await _tailscale.GetStatusAsync(ct: ct)).Summary;
 
-    public void RecordUiActivity(string action, string deviceId, string deviceName, string outcome, string reason)
+    public void RecordActivityEvent(string source, string action, string deviceId, string deviceName, string outcome, string reason)
     {
         lock (_gate)
         {
-            RecordActivityLocked("ui", action, deviceId, deviceName, outcome, reason);
+            RecordActivityLocked(source, action, deviceId, deviceName, outcome, reason);
+        }
+    }
+
+    private void EnsureFirstRunDemoSeed(bool tailscaleRunning)
+    {
+        lock (_gate)
+        {
+            if (_autoSeedChecked)
+            {
+                return;
+            }
+            _autoSeedChecked = true;
+
+            // Fresh checkout with Tailscale not logged in yet: seed a few clearly-labeled demo devices
+            // so keys and access restrictions can be tried immediately from the dashboard and Claude.
+            if (_storeFileExistedAtStartup || tailscaleRunning || _data.DemoDevices.Count > 0)
+            {
+                return;
+            }
+
+            var seeds = new[]
+            {
+                new DemoDeviceRecord { Name = "demo-macbook", DnsName = "demo-macbook.demo.tailnet.local", Ip = "100.64.0.11", Os = "macOS", Online = true },
+                new DemoDeviceRecord { Name = "demo-raspberrypi", DnsName = "demo-raspberrypi.demo.tailnet.local", Ip = "100.64.0.12", Os = "linux", Online = true },
+                new DemoDeviceRecord { Name = "demo-android", DnsName = "demo-android.demo.tailnet.local", Ip = "100.64.0.13", Os = "android", Online = false }
+            };
+
+            foreach (var seed in seeds)
+            {
+                seed.Id = $"demo-{Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant()}";
+                _data.DemoDevices.Add(seed);
+                GetOrCreatePolicyLocked(seed.Id);
+                var info = new TailnetDeviceInfo(seed.Id, seed.Name, seed.DnsName, new List<string> { seed.Ip }, seed.Os, seed.Online, seed.Online, null, false, true);
+                RecordActivityLocked("ui", "demo_seed", info, "allowed", "Seeded demo device for first-run testing");
+            }
+
+            SaveLocked();
         }
     }
 
