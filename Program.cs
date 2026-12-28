@@ -11,8 +11,10 @@ using ModelContextProtocol.Server;
 // Claude connects from Anthropic's cloud (even from Claude Desktop), so testing locally requires:
 //   1. Streamable HTTP at /mcp (stateless works cleanly through tunnels, mapped below).
 //   2. API key auth on /mcp + an open /health check for reachability.
-//   3. A public HTTPS URL on port 443 pointing at http://localhost:5096 (via cloudflared/ngrok),
-//      entered in Claude as https://<tunnel-host>/mcp with Sign-in method "API key".
+//   3. A public HTTPS URL on port 443 pointing at http://localhost:5096 (via an SSH tunnel to
+//      localhost.run or a named Cloudflare tunnel / ngrok), entered in Claude as
+//      https://<tunnel-host>/mcp with Sign-in method "API key".
+//      Note: avoid Cloudflare Quick Tunnels (trycloudflare.com) — they do not support SSE.
 // Exact commands and Claude dialog values are printed to the console on startup.
 
 var builder = WebApplication.CreateBuilder(args);
@@ -114,6 +116,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
     var tunnelTarget = localUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
         ? localUrl
         : "http://localhost:5096";
+    var tunnelHostPort = tunnelTarget["http://".Length..];
 
     Console.WriteLine($$"""
         ================================================================
@@ -125,17 +128,18 @@ app.Lifetime.ApplicationStarted.Register(() =>
 
          Steps to test in Claude:
          1. Start a public HTTPS tunnel in another terminal (leave running):
-              cloudflared tunnel --url {{tunnelTarget}}
-         2. Copy the https://<name>.trycloudflare.com URL it prints.
-         3. In Claude go to Customize -> Connectors -> Add -> Add custom connector:
-              Remote MCP server URL : https://<name>.trycloudflare.com/mcp
+              ssh -T -o StrictHostKeyChecking=accept-new -R 80:{{tunnelHostPort}} nokey@localhost.run
+            Copy the https://<id>.app.lhr.life URL it prints (no account needed).
+            Alternative: ssh -T -p 443 -R0:{{tunnelHostPort}} a.pinggy.io (60-min limit).
+         2. In Claude go to Customize -> Connectors -> Add -> Add custom connector:
+              Remote MCP server URL : https://<id>.app.lhr.life/mcp
               Sign-in method        : API key
               Send as               : Authorization: Bearer  (paste API key above, without "Bearer ")
             (Alternative if API key is hidden: No sign-in -> Request headers ->
              header "x-api-key" with value = API key above.)
-         4. In a chat enable the connector (+ -> Connectors), then ask:
+         3. In a chat enable the connector (+ -> Connectors), then ask:
               "Use ping to check if my PC is reachable."
-         5. Stop cloudflared (Ctrl+C) when done testing.
+         4. Stop the ssh tunnel (Ctrl+C) when done testing.
 
          Quick local protocol check:
          curl -X POST {{localUrl}}/mcp -H "Authorization: Bearer {{apiKey}}" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
