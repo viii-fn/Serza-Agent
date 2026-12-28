@@ -86,8 +86,8 @@ public sealed class DeviceStore
 
     private static string ResolveDefaultDataDirectory(string contentRootPath)
     {
-        // Always store under backend/data (gitignored) regardless of whether the process
-        // was launched from backend/ or the repo root.
+        // Source checkouts keep state under backend/data (gitignored) whether launched from
+        // the repo root or from backend/.
         if (File.Exists(Path.Combine(contentRootPath, "SerzaAgent.csproj")))
         {
             return Path.Combine(contentRootPath, "data");
@@ -99,7 +99,16 @@ public sealed class DeviceStore
             return Path.Combine(nestedBackend, "data");
         }
 
-        return Path.Combine(contentRootPath, "backend", "data");
+        // Published binary launched outside a source checkout: store per-user settings and keys
+        // in the OS application-data folder (~/.config/SerzaAgent on Linux, %AppData%\SerzaAgent
+        // on Windows, ~/Library/Application Support/SerzaAgent on macOS) instead of CWD.
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (!string.IsNullOrWhiteSpace(appData))
+        {
+            return Path.Combine(appData, "SerzaAgent");
+        }
+
+        return Path.Combine(AppContext.BaseDirectory, "data");
     }
 
     public static string GenerateKey()

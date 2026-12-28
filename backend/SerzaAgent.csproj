@@ -10,4 +10,17 @@
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
   </ItemGroup>
 
+  <!-- Embed the Next.js static export (run 'npm run build:export' in frontend/ first) so the
+       published single-file binary serves the dashboard itself on the loopback admin port. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../frontend/out/**/*"
+                      LogicalName="SerzaWeb/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Target Name="NoticeMissingFrontendExport" BeforeTargets="Build">
+    <Message Condition="!Exists('$(MSBuildThisFileDirectory)../frontend/out/index.html')"
+             Importance="high"
+             Text="Frontend static export (frontend/out/index.html) not found. Run 'npm run build:export' in frontend/ to embed the dashboard UI; continuing without embedded dashboard." />
+  </Target>
+
 </Project>

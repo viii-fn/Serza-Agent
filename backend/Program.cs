@@ -143,6 +143,7 @@ app.Use(async (context, next) =>
 });
 
 app.MapAdminEndpoints();
+app.MapEmbeddedDashboard(adminPort);
 app.MapMcp("/mcp");
 
 // Print ready-to-copy tunnel, API key, and Claude custom connector instructions once listening.
@@ -163,19 +164,24 @@ app.Lifetime.ApplicationStarted.Register(() =>
         ? localUrl
         : "http://localhost:5096";
     var tunnelHostPort = tunnelTarget["http://".Length..];
+    var dashboardUrl = $"http://127.0.0.1:{adminPort}/";
+    var dashboardLine = EmbeddedDashboard.IsAvailable
+        ? $"Dashboard (local)  : {dashboardUrl} (built-in UI, loopback only)"
+        : $"Dashboard (dev)    : run 'npm run dev' in frontend/ -> http://localhost:3000 (or 'npm run build:export' to embed UI)";
 
     Console.WriteLine($$"""
         ================================================================
          Serza Agent is ready for Claude custom connector testing
 
+         {{dashboardLine}}
          Local MCP endpoint : {{localUrl}}/mcp
          Health check       : {{localUrl}}/health
          Connector API key  : {{apiKey}}
          Admin API (local)  : http://127.0.0.1:{{adminPort}}/api (loopback only, not exposed via tunnel)
-         Next.js dashboard  : run 'npm run dev' in frontend/ -> http://localhost:3000
 
          Steps to test in Claude:
-         1. Start a public HTTPS tunnel in another terminal (leave running):
+         1. Start a public HTTPS tunnel to {{tunnelTarget}} — click "Start tunnel" in the
+            local dashboard, or run in another terminal:
               ssh -T -o StrictHostKeyChecking=accept-new -R 80:{{tunnelHostPort}} nokey@localhost.run
             Copy the https://<id>.app.lhr.life URL it prints (no account needed).
             Alternative: ssh -T -p 443 -R0:{{tunnelHostPort}} a.pinggy.io (60-min limit).
@@ -187,15 +193,56 @@ app.Lifetime.ApplicationStarted.Register(() =>
              header "x-api-key" with value = API key above.)
          3. In a chat enable the connector (+ -> Connectors), then ask:
               "Use ping to check if my PC is reachable."
-         4. Stop the ssh tunnel (Ctrl+C) when done testing.
+         4. Stop the tunnel from the dashboard (or Ctrl+C manual ssh) when done testing.
 
          Quick local protocol check:
          curl -X POST {{localUrl}}/mcp -H "Authorization: Bearer {{apiKey}}" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
         ================================================================
         """);
+
+    // When a person runs the downloaded binary interactively in a terminal, open the local
+    // dashboard for them. Skipped in services/redirected output, or with SERZA_NO_BROWSER=1.
+    if (EmbeddedDashboard.IsAvailable &&
+        !Console.IsOutputRedirected &&
+        !string.Equals(Environment.GetEnvironmentVariable("SERZA_NO_BROWSER"), "1", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(Environment.GetEnvironmentVariable("SERZA_NO_BROWSER"), "true", StringComparison.OrdinalIgnoreCase))
+    {
+        TryOpenBrowser(dashboardUrl);
+    }
 });
 
 app.Run();
+
+static void TryOpenBrowser(string url)
+{
+    try
+    {
+        if (OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid())
+        {
+            foreach (var opener in new[] { "xdg-open", "gio" })
+            {
+                try
+                {
+                    var psi = opener == "gio"
+                        ? new System.Diagnostics.ProcessStartInfo("gio", $"open \"{url}\"") { UseShellExecute = false, CreateNoWindow = true }
+                        : new System.Diagnostics.ProcessStartInfo(opener, $"\"{url}\"") { UseShellExecute = false, CreateNoWindow = true };
+                    using var p = System.Diagnostics.Process.Start(psi);
+                    if (p is not null) return;
+                }
+                catch
+                {
+                    // Try the next opener or shell fallback.
+                }
+            }
+        }
+
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+    }
+    catch
+    {
+        // Opening a browser is best-effort; the URL is printed above.
+    }
+}
 
 static bool IsAuthorized(HttpRequest request, string expectedKey)
 {
