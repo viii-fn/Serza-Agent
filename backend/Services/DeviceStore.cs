@@ -379,9 +379,11 @@ public sealed class DeviceStore
         CancellationToken ct = default,
         string? detail = null)
     {
+        var source = McpCallContext.Source;
+
         if (string.IsNullOrWhiteSpace(deviceIdentifier))
         {
-            RecordActivity("mcp", toolName, "", "(unspecified)", "denied", "Missing device name or ID");
+            RecordActivity(source, toolName, "", "(unspecified)", "denied", "Missing device name or ID");
             return PolicyCheckResult.Deny("Provide 'device' as a device name, DNS name, Tailscale IP, or device ID from list_tailnet_devices.");
         }
 
@@ -402,13 +404,13 @@ public sealed class DeviceStore
 
         if (matches.Count == 0)
         {
-            RecordActivity("mcp", toolName, "", query, "denied", "Device not found in tailnet or demo device list");
+            RecordActivity(source, toolName, "", query, "denied", "Device not found in tailnet or demo device list");
             return PolicyCheckResult.Deny($"No device matching '{query}' was found. Call list_tailnet_devices to see available devices.");
         }
 
         if (matches.Count > 1)
         {
-            RecordActivity("mcp", toolName, "", query, "denied", "Ambiguous device identifier");
+            RecordActivity(source, toolName, "", query, "denied", "Ambiguous device identifier");
             return PolicyCheckResult.Deny($"Multiple devices match '{query}' ({string.Join(", ", matches.Select(m => m.Name))}). Specify the exact name or device ID.");
         }
 
@@ -457,7 +459,7 @@ public sealed class DeviceStore
             }
 
             var logReason = string.IsNullOrWhiteSpace(detail) ? reason : $"{reason} | {detail}";
-            RecordActivityLocked("mcp", toolName, device, allowed ? "allowed" : "denied", logReason);
+            RecordActivityLocked(source, toolName, device, allowed ? "allowed" : "denied", logReason);
         }
 
         return allowed

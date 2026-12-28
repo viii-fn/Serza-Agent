@@ -44,6 +44,7 @@ builder.Services.AddSingleton<TailscaleService>();
 builder.Services.AddSingleton<DeviceStore>();
 builder.Services.AddSingleton<ServerControlService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerControlService>());
+builder.Services.AddSingleton<TailscaleTools>();
 
 builder.Services.AddMcpServer(options =>
 {

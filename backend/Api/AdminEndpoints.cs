@@ -1,5 +1,6 @@
 using SerzaAgent.Models;
 using SerzaAgent.Services;
+using SerzaAgent.Tools;
 
 namespace SerzaAgent.Api;
 
@@ -7,6 +8,14 @@ public sealed record UpdateDeviceRequest(string? AccessLevel, bool? RequireKey, 
 public sealed record AddDemoDeviceRequest(string? Name, string? Os, string? Ip, bool? Online);
 public sealed record SetMcpStateRequest(bool Enabled);
 public sealed record StartTunnelRequest(string? Provider);
+public sealed record TestToolRequest(
+    string? Tool,
+    string? Device,
+    string? DeviceKey,
+    string? Command,
+    string? SshUser,
+    int? TimeoutSeconds,
+    bool? UseSystemSsh);
 
 public static class AdminEndpoints
 {
@@ -171,6 +180,57 @@ public static class AdminEndpoints
 
         app.MapGet("/api/activity", (int? limit, DeviceStore store) =>
             Results.Ok(store.GetActivity(limit ?? 50)));
+
+        // Test-as-Claude: invoke the exact MCP tool implementations in-process under the "ui-test"
+        // activity source. Enforces the same per-device access levels and deviceKey checks Claude faces.
+        app.MapPost("/api/test/tool", async (TestToolRequest request, TailscaleTools tools, CancellationToken ct) =>
+        {
+            var tool = (request.Tool ?? "").Trim();
+            if (string.IsNullOrEmpty(tool))
+            {
+                return Results.BadRequest(new { error = "Provide 'tool': one of ping, list_tailnet_devices, ping_tailnet_device, run_command_on_device." });
+            }
+
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            object result;
+            try
+            {
+                result = await McpCallContext.RunWithSourceAsync("ui-test", async () =>
+                {
+                    switch (tool)
+                    {
+                        case "ping":
+                            return (object)TestTools.Ping();
+                        case "list_tailnet_devices":
+                            return await tools.ListTailnetDevices(ct);
+                        case "ping_tailnet_device":
+                            return await tools.PingTailnetDevice(
+                                request.Device ?? "",
+                                request.DeviceKey,
+                                Math.Clamp(request.TimeoutSeconds ?? 10, 3, 30),
+                                ct);
+                        case "run_command_on_device":
+                            return await tools.RunCommandOnDevice(
+                                request.Device ?? "",
+                                request.Command ?? "",
+                                request.DeviceKey,
+                                request.SshUser,
+                                Math.Clamp(request.TimeoutSeconds ?? 20, 5, 60),
+                                request.UseSystemSsh ?? false,
+                                ct);
+                        default:
+                            throw new ArgumentException($"Unknown tool '{tool}'. Supported tools: ping, list_tailnet_devices, ping_tailnet_device, run_command_on_device.");
+                    }
+                });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+
+            var elapsedMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            return Results.Ok(new { tool, durationMs = elapsedMs, result });
+        });
     }
 
     /// <summary>

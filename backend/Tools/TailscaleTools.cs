@@ -75,7 +75,7 @@ public sealed class TailscaleTools(DeviceStore store, TailscaleService tailscale
         var target = check.Device;
         if (!target.Online)
         {
-            store.RecordActivityEvent("mcp", "ping_tailnet_device", target.Id, target.Name, "denied", "Device is offline");
+            store.RecordActivityEvent(McpCallContext.Source, "ping_tailnet_device", target.Id, target.Name, "denied", "Device is offline");
             return new
             {
                 ok = false,
@@ -105,7 +105,7 @@ public sealed class TailscaleTools(DeviceStore store, TailscaleService tailscale
         }
 
         var result = await tailscale.TailscalePingAsync(target.PrimaryIp, timeoutSeconds, cancellationToken);
-        store.RecordActivityEvent("mcp", "ping_tailnet_device", target.Id, target.Name, result.Success ? "allowed" : "denied",
+        store.RecordActivityEvent(McpCallContext.Source, "ping_tailnet_device", target.Id, target.Name, result.Success ? "allowed" : "denied",
             result.Success ? "tailscale ping succeeded" : $"tailscale ping failed: {FirstNonEmpty(result.Error, result.StdErr, result.StdOut)}");
 
         return new
@@ -156,7 +156,7 @@ public sealed class TailscaleTools(DeviceStore store, TailscaleService tailscale
         var target = check.Device;
         if (!target.Online)
         {
-            store.RecordActivityEvent("mcp", "run_command_on_device", target.Id, target.Name, "denied", $"Device offline | cmd: {preview}");
+            store.RecordActivityEvent(McpCallContext.Source, "run_command_on_device", target.Id, target.Name, "denied", $"Device offline | cmd: {preview}");
             return new
             {
                 ok = false,
@@ -170,7 +170,7 @@ public sealed class TailscaleTools(DeviceStore store, TailscaleService tailscale
         if (target.IsDemo)
         {
             var simulatedOut = SimulateDemoCommand(target.Name, command);
-            store.RecordActivityEvent("mcp", "run_command_on_device", target.Id, target.Name, "allowed", $"Simulated exec on demo device | cmd: {preview}");
+            store.RecordActivityEvent(McpCallContext.Source, "run_command_on_device", target.Id, target.Name, "allowed", $"Simulated exec on demo device | cmd: {preview}");
             return new
             {
                 ok = true,
@@ -187,7 +187,7 @@ public sealed class TailscaleTools(DeviceStore store, TailscaleService tailscale
 
         var result = await tailscale.RunRemoteCommandAsync(target.PrimaryIp, sshUser, command, timeoutSeconds, useSystemSsh, cancellationToken);
         var outcome = result.Success ? "allowed" : "denied";
-        store.RecordActivityEvent("mcp", "run_command_on_device", target.Id, target.Name, outcome,
+        store.RecordActivityEvent(McpCallContext.Source, "run_command_on_device", target.Id, target.Name, outcome,
             result.Success ? $"Command exited 0 ({result.DurationMs}ms) | cmd: {preview}" : $"Exit {result.ExitCode?.ToString() ?? "timeout"} | cmd: {preview}");
 
         return new
