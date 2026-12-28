@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.HttpOverrides;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -42,6 +44,14 @@ builder.Services.AddMcpServer(options =>
     .WithHttpTransport(o => o.Stateless = true)
     .WithTools<TestTools>();
 
+// API key auth (matches Claude custom connector's "API key" sign-in method).
+// Set MCP_API_KEY (or Mcp:ApiKey in user-secrets/appsettings) for a fixed key; otherwise generate
+// a session key so the public tunnel is never left unauthenticated.
+var configuredApiKey = builder.Configuration["MCP_API_KEY"] ?? builder.Configuration["Mcp:ApiKey"];
+var apiKey = string.IsNullOrWhiteSpace(configuredApiKey)
+    ? Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant()
+    : configuredApiKey.Trim();
+
 var app = builder.Build();
 
 app.UseForwardedHeaders();
@@ -58,8 +68,65 @@ app.MapGet("/health", () => Results.Ok(new
     mcpEndpoint = "/mcp"
 }));
 
+// Protect /mcp with the API key while leaving /health open for reachability checks.
+app.Use(async (context, next) =>
+{
+    if (!context.Request.Path.StartsWithSegments("/mcp") || HttpMethods.IsOptions(context.Request.Method))
+    {
+        await next(context);
+        return;
+    }
+
+    if (!IsAuthorized(context.Request, apiKey))
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        // Omit WWW-Authenticate so Claude doesn't mistake this for OAuth and start discovery.
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "unauthorized",
+            message = "Provide a valid API key via 'Authorization: Bearer <key>' or 'X-API-Key: <key>'."
+        });
+        return;
+    }
+
+    await next(context);
+});
+
 app.MapMcp("/mcp");
 app.Run();
+
+static bool IsAuthorized(HttpRequest request, string expectedKey)
+{
+    var authorization = request.Headers.Authorization.ToString();
+    if (!string.IsNullOrEmpty(authorization))
+    {
+        if (MatchesKey(authorization, expectedKey))
+        {
+            return true;
+        }
+
+        if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            && MatchesKey(authorization["Bearer ".Length..], expectedKey))
+        {
+            return true;
+        }
+    }
+
+    var apiKeyHeader = request.Headers["X-API-Key"].ToString();
+    return MatchesKey(apiKeyHeader, expectedKey);
+}
+
+static bool MatchesKey(string candidate, string expectedKey)
+{
+    if (string.IsNullOrWhiteSpace(candidate))
+    {
+        return false;
+    }
+
+    return CryptographicOperations.FixedTimeEquals(
+        Encoding.UTF8.GetBytes(candidate.Trim()),
+        Encoding.UTF8.GetBytes(expectedKey));
+}
 
 [McpServerToolType]
 public class TestTools
