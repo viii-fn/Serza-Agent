@@ -5,6 +5,8 @@ namespace SerzaAgent.Api;
 
 public sealed record UpdateDeviceRequest(string? AccessLevel, bool? RequireKey, bool? Online);
 public sealed record AddDemoDeviceRequest(string? Name, string? Os, string? Ip, bool? Online);
+public sealed record SetMcpStateRequest(bool Enabled);
+public sealed record StartTunnelRequest(string? Provider);
 
 public static class AdminEndpoints
 {
@@ -28,7 +30,7 @@ public static class AdminEndpoints
             await next(context);
         });
 
-        app.MapGet("/api/status", async (IConfiguration config, DeviceStore store, TailscaleService tailscale, CancellationToken ct) =>
+        app.MapGet("/api/status", async (IConfiguration config, DeviceStore store, TailscaleService tailscale, ServerControlService control, CancellationToken ct) =>
         {
             var status = await store.GetStatusSummaryAsync(ct);
             var adminPort = config.GetValue("Serza:AdminPort", 5097);
@@ -43,6 +45,10 @@ public static class AdminEndpoints
             {
                 tailscale = status,
                 tailscaleBinary = tailscale.ResolveTailscaleBinary(),
+                mcpEnabled = control.IsMcpEnabled,
+                tunnel = control.GetTunnelStatus(),
+                tailscaleLogin = control.GetTailscaleLoginStatus(),
+                dataDirectory = store.DataDirectoryPath,
                 mcp = new
                 {
                     endpoint = "/mcp",
@@ -51,8 +57,58 @@ public static class AdminEndpoints
                     apiKey = effectiveKey,
                     isEphemeralKey = string.IsNullOrWhiteSpace(config["MCP_API_KEY"]) && string.IsNullOrWhiteSpace(config["Mcp:ApiKey"])
                 },
-                adminPort
+                adminPort,
+                dashboardUrl = $"http://127.0.0.1:{adminPort}/"
             });
+        });
+
+        app.MapPost("/api/control/mcp", (SetMcpStateRequest request, ServerControlService control) =>
+        {
+            control.SetMcpEnabled(request.Enabled);
+            return Results.Ok(new { mcpEnabled = control.IsMcpEnabled });
+        });
+
+        app.MapPost("/api/control/tunnel/start", async (StartTunnelRequest request, ServerControlService control, IConfiguration config, CancellationToken ct) =>
+        {
+            try
+            {
+                var mcpUrl = (config["ASPNETCORE_URLS"] ?? config["urls"] ?? "http://localhost:5096")
+                    .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .FirstOrDefault() ?? "http://localhost:5096";
+                var mcpPort = Uri.TryCreate(mcpUrl, UriKind.Absolute, out var uri) && uri.Port > 0 ? uri.Port : 5096;
+                var status = await control.StartTunnelAsync(request.Provider, mcpPort, ct);
+                return Results.Ok(status);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+        });
+
+        app.MapPost("/api/control/tunnel/stop", (ServerControlService control) =>
+            Results.Ok(control.StopTunnel()));
+
+        app.MapPost("/api/control/tailscale-login", async (ServerControlService control, TailscaleService tailscale, CancellationToken ct) =>
+        {
+            try
+            {
+                var login = await control.StartTailscaleLoginAsync(ct);
+                // Force-refresh Tailscale cache in the background without the request's CancellationToken,
+                // since the response completes immediately and would cancel the refresh otherwise.
+                _ = Task.Run(async () =>
+                {
+                    try { await tailscale.GetStatusAsync(forceRefresh: true, CancellationToken.None); } catch { }
+                });
+                return Results.Ok(login);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
         });
 
         app.MapGet("/api/devices", async (DeviceStore store, CancellationToken ct) =>

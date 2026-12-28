@@ -138,6 +138,7 @@ public sealed class TailscaleService
             snapshot.Summary.MagicDnsSuffix = raw.MagicDNSSuffix?.TrimEnd('.') ?? "";
             snapshot.Summary.TailnetName = raw.CurrentTailnet?.Name ?? "";
             snapshot.Summary.Health = raw.Health ?? new List<string>();
+            snapshot.Summary.AuthUrl = string.IsNullOrWhiteSpace(raw.AuthURL) ? "" : raw.AuthURL.Trim();
 
             if (raw.Self is not null)
             {
@@ -262,7 +263,7 @@ public sealed class TailscaleService
         return await RunProcessAsync(fileName, args, TimeSpan.FromSeconds(timeoutSeconds + 5), 64_000, ct);
     }
 
-    private static string? ResolveSystemSsh()
+    public static string? ResolveSystemSsh()
     {
         var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
@@ -427,6 +428,9 @@ public sealed class TailscaleService
 
         [JsonPropertyName("Health")]
         public List<string>? Health { get; set; }
+
+        [JsonPropertyName("AuthURL")]
+        public string? AuthURL { get; set; }
 
         [JsonPropertyName("Self")]
         public TailscaleNodeJson? Self { get; set; }

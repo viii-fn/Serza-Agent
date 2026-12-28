@@ -33,9 +33,7 @@ public sealed class DeviceStore
     {
         _tailscale = tailscale;
         _logger = logger;
-        _dataDirectory = configuration["Serza:DataDirectory"]
-            ?? Environment.GetEnvironmentVariable("SERZA_DATA_DIR")
-            ?? ResolveDefaultDataDirectory(environment.ContentRootPath);
+        _dataDirectory = ResolveDataDirectory(configuration, environment);
         _dataFile = Path.Combine(_dataDirectory, "devices.json");
         _storeFileExistedAtStartup = File.Exists(_dataFile);
         _data = LoadFromDisk();
@@ -80,6 +78,11 @@ public sealed class DeviceStore
             _logger.LogError(ex, "Failed to persist device store to {Path}", _dataFile);
         }
     }
+
+    public static string ResolveDataDirectory(IConfiguration configuration, IHostEnvironment environment)
+        => configuration["Serza:DataDirectory"]
+            ?? Environment.GetEnvironmentVariable("SERZA_DATA_DIR")
+            ?? ResolveDefaultDataDirectory(environment.ContentRootPath);
 
     private static string ResolveDefaultDataDirectory(string contentRootPath)
     {
@@ -470,6 +473,8 @@ public sealed class DeviceStore
             return _activity.Reverse().Take(limit).ToList();
         }
     }
+
+    public string DataDirectoryPath => _dataDirectory;
 
     public async Task<TailnetStatusSummary> GetStatusSummaryAsync(CancellationToken ct = default)
         => (await _tailscale.GetStatusAsync(ct: ct)).Summary;

@@ -93,6 +93,7 @@ public sealed class TailnetStatusSummary
     public string TailnetName { get; set; } = "";
     public List<string> Health { get; set; } = new();
     public string? Error { get; set; }
+    public string AuthUrl { get; set; } = "";
     public string? SelfName { get; set; }
     public List<string> SelfIps { get; set; } = new();
 }

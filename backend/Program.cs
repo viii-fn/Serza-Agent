@@ -42,6 +42,8 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddSingleton<TailscaleService>();
 builder.Services.AddSingleton<DeviceStore>();
+builder.Services.AddSingleton<ServerControlService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerControlService>());
 
 builder.Services.AddMcpServer(options =>
 {
@@ -109,6 +111,18 @@ app.Use(async (context, next) =>
     if (!context.Request.Path.StartsWithSegments("/mcp") || HttpMethods.IsOptions(context.Request.Method))
     {
         await next(context);
+        return;
+    }
+
+    var control = context.RequestServices.GetRequiredService<ServerControlService>();
+    if (!control.IsMcpEnabled)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "mcp_paused",
+            message = "The MCP server is currently paused from the Serza dashboard. Turn it back on in the local dashboard to let Claude connect."
+        });
         return;
     }
 
