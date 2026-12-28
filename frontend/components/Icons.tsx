@@ -166,3 +166,11 @@ export function ChevronDownIcon(props: IconProps) {
     </Base>
   );
 }
+
+export function PlayIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <polygon points="6 3 20 12 6 21 6 3" />
+    </Base>
+  );
+}

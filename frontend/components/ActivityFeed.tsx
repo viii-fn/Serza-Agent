@@ -17,6 +17,10 @@ const ACTION_LABELS: Record<string, string> = {
   add_demo_device: "demo add",
   remove_demo_device: "demo remove",
   demo_seed: "demo seed",
+  mcp_server: "MCP server",
+  tunnel_start: "tunnel start",
+  tunnel_stop: "tunnel stop",
+  tailscale_login: "tailscale login",
 };
 
 function formatRelativeTime(iso: string): string {
@@ -119,7 +123,9 @@ export function ActivityFeed({ entries }: ActivityFeedProps) {
                     className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
                       entry.source === "mcp"
                         ? "bg-sky-500/15 text-sky-300"
-                        : "bg-slate-800 text-slate-400"
+                        : entry.source === "ui-test"
+                          ? "bg-violet-500/15 text-violet-300"
+                          : "bg-slate-800 text-slate-400"
                     }`}
                   >
                     {entry.source}

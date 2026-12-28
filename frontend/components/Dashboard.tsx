@@ -9,6 +9,10 @@ import {
   fetchDevices,
   fetchStatus,
   rotateDeviceKey,
+  setMcpEnabled,
+  startTailscaleLogin,
+  startTunnel,
+  stopTunnel,
   updateDevice,
   type NewDemoDevice,
   type UpdateDevicePatch,
@@ -17,6 +21,7 @@ import { useCopy } from "@/lib/useCopy";
 import { ActivityFeed } from "./ActivityFeed";
 import { ConnectorPanel } from "./ConnectorPanel";
 import { DeviceCard } from "./DeviceCard";
+import { ToolTesterPanel } from "./ToolTesterPanel";
 import { PlusIcon, RefreshIcon, ShieldIcon } from "./Icons";
 
 type ToastState = { type: "success" | "error"; text: string } | null;
@@ -40,8 +45,13 @@ export function Dashboard() {
   const [demoOs, setDemoOs] = useState("linux");
   const [demoOnline, setDemoOnline] = useState(true);
   const [addingDemo, setAddingDemo] = useState(false);
+  const [mcpControlBusy, setMcpControlBusy] = useState(false);
+  const [tunnelControlBusy, setTunnelControlBusy] = useState(false);
+  const [loginControlBusy, setLoginControlBusy] = useState(false);
 
   const loginCopy = useCopy();
+  const sudoCmdCopy = useCopy();
+  const authUrlCopy = useCopy();
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollInFlight = useRef(false);
 
@@ -204,8 +214,84 @@ export function Dashboard() {
     }
   };
 
+  const handleToggleMcp = useCallback(
+    async (enabled: boolean) => {
+      setMcpControlBusy(true);
+      try {
+        await setMcpEnabled(enabled);
+        await loadAll();
+        void refreshActivityOnly();
+        showToast(
+          "success",
+          enabled
+            ? "MCP endpoint enabled — Claude can connect to /mcp again."
+            : "MCP endpoint paused — Claude requests to /mcp will get HTTP 503 until resumed.",
+        );
+      } catch (error) {
+        showToast("error", error instanceof Error ? error.message : "Failed to change MCP state");
+      } finally {
+        setMcpControlBusy(false);
+      }
+    },
+    [loadAll, refreshActivityOnly, showToast],
+  );
+
+  const handleStartTunnel = useCallback(
+    async (provider: string) => {
+      setTunnelControlBusy(true);
+      try {
+        const result = await startTunnel(provider);
+        await loadAll();
+        void refreshActivityOnly();
+        if (result.publicUrl) {
+          showToast("success", `Public tunnel is live: ${result.publicUrl}`);
+        } else if (result.lastError) {
+          showToast("error", result.lastError);
+        } else {
+          showToast("success", "Tunnel SSH session is starting — waiting for its public URL…");
+        }
+      } catch (error) {
+        showToast("error", error instanceof Error ? error.message : "Failed to start tunnel");
+      } finally {
+        setTunnelControlBusy(false);
+      }
+    },
+    [loadAll, refreshActivityOnly, showToast],
+  );
+
+  const handleStopTunnel = useCallback(async () => {
+    setTunnelControlBusy(true);
+    try {
+      await stopTunnel();
+      await loadAll();
+      void refreshActivityOnly();
+      showToast("success", "Public tunnel stopped.");
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Failed to stop tunnel");
+    } finally {
+      setTunnelControlBusy(false);
+    }
+  }, [loadAll, refreshActivityOnly, showToast]);
+
+  const handleTailscaleLogin = useCallback(async () => {
+    setLoginControlBusy(true);
+    try {
+      const result = await startTailscaleLogin();
+      await loadAll();
+      if (result.authUrl) {
+        showToast("success", "Tailscale sign-in link is ready — click it below to log in.");
+      }
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Failed to start Tailscale login");
+    } finally {
+      setLoginControlBusy(false);
+    }
+  }, [loadAll, showToast]);
+
   const tailscale = status?.tailscale;
   const isTailscaleRunning = tailscale?.isRunning ?? false;
+  const loginStatus = status?.tailscaleLogin;
+  const tailscaleAuthUrl = loginStatus?.authUrl || tailscale?.authUrl || "";
 
   const counts = useMemo(
     () => ({
@@ -246,7 +332,7 @@ export function Dashboard() {
               <div className="flex items-center gap-2.5">
                 <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Serza Tailnet Control</h1>
                 <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Tryout UI
+                  Local control
                 </span>
               </div>
               <p className="text-xs text-slate-400 sm:text-sm">
@@ -307,8 +393,9 @@ export function Dashboard() {
           <div className="mt-5 rounded-2xl border border-red-500/40 bg-red-950/30 p-4 text-sm text-red-200">
             <p className="font-semibold">Can&apos;t reach the Serza backend API</p>
             <p className="mt-1 text-xs text-red-200/85">{backendError}</p>
-            <p className="mt-2 font-mono text-xs text-red-100/90">
-              Start it in a terminal: dotnet run --project backend --launch-profile http
+            <p className="mt-2 text-xs text-red-100/90">
+              If using the single binary, open <code className="font-mono">http://127.0.0.1:5097/</code> directly. From a source checkout, run{" "}
+              <code className="font-mono">dotnet run --project backend</code> (or <code className="font-mono">npm run dev</code> in <code className="font-mono">frontend/</code> for port 3000).
             </p>
           </div>
         )}
@@ -360,22 +447,90 @@ export function Dashboard() {
                       : "Tailscale tailnet is not connected — demo devices are available for testing."}
                 </p>
                 <p className="mt-1 text-slate-300">
-                  Real devices appear here automatically once this PC joins the tailnet. Until then, the demo devices below have real persisted keys and follow the exact same key + restriction rules. To connect your real tailnet, authenticate Tailscale on this machine:
+                  Real devices appear here automatically once this PC joins the tailnet. Until then, the demo devices below have real persisted keys and follow the exact same key + restriction rules.
                 </p>
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <code className="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-1.5 font-mono text-xs text-emerald-200">
+
+                <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleTailscaleLogin()}
+                    disabled={loginControlBusy || (loginStatus?.inProgress ?? false)}
+                    className="rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+                  >
+                    {loginControlBusy
+                      ? "Starting login…"
+                      : loginStatus?.inProgress
+                        ? "Waiting for browser sign-in…"
+                        : "Connect Tailscale"}
+                  </button>
+                  {loginStatus?.inProgress && (
+                    <span className="text-[11px] text-slate-300">
+                      Keep this tab open — this page updates automatically once sign-in completes.
+                    </span>
+                  )}
+                </div>
+
+                {tailscaleAuthUrl && (
+                  <div className="mt-3 rounded-xl border border-emerald-500/35 bg-emerald-950/25 p-3">
+                    <p className="font-semibold text-emerald-200">
+                      Your Tailscale login link is ready — open it in your browser to sign this machine into your tailnet:
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <a
+                        href={tailscaleAuthUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                      >
+                        Open Tailscale sign-in page ↗
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void authUrlCopy.copy(tailscaleAuthUrl)}
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
+                      >
+                        {authUrlCopy.copied ? "Copied link" : "Copy link"}
+                      </button>
+                    </div>
+                    <code className="mt-2 block break-all font-mono text-[11px] text-emerald-200/90">{tailscaleAuthUrl}</code>
+                  </div>
+                )}
+
+                {loginStatus?.lastError && !isTailscaleRunning && (
+                  <p className="mt-3 text-xs leading-relaxed text-amber-100">{loginStatus.lastError}</p>
+                )}
+
+                {loginStatus?.suggestedCommand && !isTailscaleRunning && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <code className="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-1.5 font-mono text-xs text-emerald-200">
+                      {loginStatus.suggestedCommand}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void sudoCmdCopy.copy(loginStatus.suggestedCommand ?? "")}
+                      className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                    >
+                      {sudoCmdCopy.copied ? "Copied" : "Copy command"}
+                    </button>
+                    <span className="text-[11px] text-slate-400">
+                      Run it once in your own terminal (browsers can&apos;t prompt for sudo passwords), then click Connect Tailscale above.
+                    </span>
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800/70 pt-3 text-[11px] text-slate-400">
+                  <span>Or use a terminal directly:</span>
+                  <code className="rounded-lg border border-slate-700/80 bg-slate-950 px-2.5 py-1 font-mono text-xs text-emerald-200">
                     {LOGIN_CMD}
                   </code>
                   <button
                     type="button"
                     onClick={() => void loginCopy.copy(LOGIN_CMD)}
-                    className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                    className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
                   >
                     {loginCopy.copied ? "Copied" : "Copy"}
                   </button>
-                  <span className="text-[11px] text-slate-400">
-                    Open the login URL it prints, finish sign-in, then click Refresh above.
-                  </span>
+                  <span>Open the login URL it prints to finish sign-in.</span>
                 </div>
               </div>
             )}
@@ -385,7 +540,22 @@ export function Dashboard() {
             )}
           </section>
 
-          <ConnectorPanel mcp={status?.mcp} />
+          <ConnectorPanel
+            mcp={status?.mcp}
+            mcpEnabled={status?.mcpEnabled ?? true}
+            tunnel={status?.tunnel}
+            mcpBusy={mcpControlBusy}
+            tunnelBusy={tunnelControlBusy}
+            onToggleMcp={(enabled) => void handleToggleMcp(enabled)}
+            onStartTunnel={(provider) => void handleStartTunnel(provider)}
+            onStopTunnel={() => void handleStopTunnel()}
+          />
+
+          <ToolTesterPanel
+            devices={devices}
+            mcpEnabled={status?.mcpEnabled ?? true}
+            onExecuted={() => void refreshActivityOnly()}
+          />
         </div>
 
         {/* Main content */}
@@ -553,8 +723,10 @@ export function Dashboard() {
           <ActivityFeed entries={activity} />
         </div>
 
-        <footer className="mt-8 border-t border-slate-800/70 pt-4 text-center text-[11px] text-slate-500">
-          Serza Agent tryout build · MCP on :5096/mcp (connector API key) · Admin API on 127.0.0.1:5097 (loopback only, proxied via Next.js) · Keys stored locally in backend/data/devices.json (gitignored)
+        <footer className="mt-8 border-t border-slate-800/70 pt-4 text-center text-[11px] leading-relaxed text-slate-500">
+          Serza Agent · MCP on :5096/mcp (connector API key required) · Dashboard &amp; admin API on 127.0.0.1:5097 (loopback only, never exposed by tunnels)
+          <br />
+          Keys &amp; settings stored locally in <code className="font-mono">{status?.dataDirectory ?? "~/.config/SerzaAgent (or backend/data in repo)"}</code>
         </footer>
       </div>
 
