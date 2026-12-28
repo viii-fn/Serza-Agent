@@ -480,3 +480,12 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Serza backend runtime data (contains per-device keys — never commit)
+backend/data/
+
+# Next.js frontend
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
