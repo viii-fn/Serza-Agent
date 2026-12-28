@@ -1,15 +1,19 @@
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 // Serza Agent — remote MCP server for Claude custom connectors.
 // Claude connects from Anthropic's cloud (even from Claude Desktop), so testing locally requires:
-//   1. Streamable HTTP transport at /mcp (stateless works cleanly through tunnels).
-//   2. A public HTTPS URL on port 443 that serves /mcp directly without redirects.
-//   3. API key authentication, since a tunnel exposes the server to the public internet.
+//   1. Streamable HTTP at /mcp (stateless works cleanly through tunnels, mapped below).
+//   2. API key auth on /mcp + an open /health check for reachability.
+//   3. A public HTTPS URL on port 443 pointing at http://localhost:5096 (via cloudflared/ngrok),
+//      entered in Claude as https://<tunnel-host>/mcp with Sign-in method "API key".
+// Exact commands and Claude dialog values are printed to the console on startup.
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -93,6 +97,52 @@ app.Use(async (context, next) =>
 });
 
 app.MapMcp("/mcp");
+
+// Print ready-to-copy tunnel, API key, and Claude custom connector instructions once listening.
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    var boundUrl = app.Services.GetRequiredService<IServer>()
+        .Features.Get<IServerAddressesFeature>()?
+        .Addresses
+        .FirstOrDefault() ?? "http://localhost:5096";
+
+    // Wildcard binds (0.0.0.0, [::], *) aren't valid tunnel targets, so loop back to localhost.
+    var localUrl = boundUrl
+        .Replace("0.0.0.0", "localhost")
+        .Replace("[::]", "localhost")
+        .Replace("*", "localhost");
+    var tunnelTarget = localUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+        ? localUrl
+        : "http://localhost:5096";
+
+    Console.WriteLine($$"""
+        ================================================================
+         Serza Agent is ready for Claude custom connector testing
+
+         Local MCP endpoint : {{localUrl}}/mcp
+         Health check       : {{localUrl}}/health
+         API key            : {{apiKey}}
+
+         Steps to test in Claude:
+         1. Start a public HTTPS tunnel in another terminal (leave running):
+              cloudflared tunnel --url {{tunnelTarget}}
+         2. Copy the https://<name>.trycloudflare.com URL it prints.
+         3. In Claude go to Customize -> Connectors -> Add -> Add custom connector:
+              Remote MCP server URL : https://<name>.trycloudflare.com/mcp
+              Sign-in method        : API key
+              Send as               : Authorization: Bearer  (paste API key above, without "Bearer ")
+            (Alternative if API key is hidden: No sign-in -> Request headers ->
+             header "x-api-key" with value = API key above.)
+         4. In a chat enable the connector (+ -> Connectors), then ask:
+              "Use ping to check if my PC is reachable."
+         5. Stop cloudflared (Ctrl+C) when done testing.
+
+         Quick local protocol check:
+         curl -X POST {{localUrl}}/mcp -H "Authorization: Bearer {{apiKey}}" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+        ================================================================
+        """);
+});
+
 app.Run();
 
 static bool IsAuthorized(HttpRequest request, string expectedKey)
@@ -131,6 +181,7 @@ static bool MatchesKey(string candidate, string expectedKey)
 [McpServerToolType]
 public class TestTools
 {
-    [McpServerTool, Description("Check that the PC is reachable")]
+    [McpServerTool(Title = "Ping", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
+    [Description("Check that the PC is reachable")]
     public static string Ping() => "pong";
 }
