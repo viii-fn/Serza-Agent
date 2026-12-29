@@ -23,12 +23,17 @@ for tool in dotnet node tar; do
 done
 
 if [ ! -d "$REPO_ROOT/frontend/node_modules/next" ]; then
-  if ! command -v npm >/dev/null 2>&1; then
-    echo "error: frontend/node_modules is missing and 'npm' is not on PATH to run npm ci." >&2
+  if command -v pnpm >/dev/null 2>&1; then
+    PNPM_CMD=(pnpm)
+  elif command -v corepack >/dev/null 2>&1; then
+    # corepack resolves the pinned packageManager version in frontend/package.json
+    PNPM_CMD=(corepack pnpm)
+  else
+    echo "error: frontend/node_modules is missing and neither 'pnpm' nor 'corepack' is on PATH." >&2
     exit 1
   fi
-  echo "==> Installing frontend dependencies (npm ci)"
-  (cd "$REPO_ROOT/frontend" && npm ci --no-audit --no-fund)
+  echo "==> Installing frontend dependencies (pnpm install --prefer-offline)"
+  (cd "$REPO_ROOT/frontend" && "${PNPM_CMD[@]}" install --prefer-offline)
 fi
 
 echo "==> Building dashboard static export (frontend/out)"

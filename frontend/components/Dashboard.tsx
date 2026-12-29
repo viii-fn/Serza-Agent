@@ -395,7 +395,7 @@ export function Dashboard() {
             <p className="mt-1 text-xs text-red-200/85">{backendError}</p>
             <p className="mt-2 text-xs text-red-100/90">
               If using the single binary, open <code className="font-mono">http://127.0.0.1:5097/</code> directly. From a source checkout, run{" "}
-              <code className="font-mono">dotnet run --project backend</code> (or <code className="font-mono">npm run dev</code> in <code className="font-mono">frontend/</code> for port 3000).
+              <code className="font-mono">dotnet run --project backend</code> (or <code className="font-mono">pnpm dev</code> in <code className="font-mono">frontend/</code> for port 3000).
             </p>
           </div>
         )}

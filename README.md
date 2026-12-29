@@ -173,7 +173,7 @@ Environment variables (or .NET config keys) for advanced users:
 ### Prerequisites (developers only)
 
 - **.NET 10 SDK** (`dotnet --version` → `10.x`)
-- **Node.js 20+** and npm (for building the dashboard)
+- **Node.js 20+** and **pnpm** (for building the dashboard). `frontend/package.json` pins `packageManager` to `pnpm@10.34.10`, so Corepack (`corepack pnpm …`) runs that exact version. Tip on **NixOS**: `pnpm` 12+ standalone native binaries don't run unpatched; pnpm 10 runs as a plain Node script via `corepack pnpm` (or from nixpkgs).
 - Runtime requirements on the machine running Serza for real tailnet use:
   - **Tailscale** CLI + `tailscaled` (`tailscale version`) for real peers (`sudo tailscale up`)
   - **OpenSSH client** (`ssh`) for public `localhost.run`/`pinggy` tunnels and remote shell commands
@@ -186,8 +186,8 @@ dotnet run --project backend --launch-profile http
 
 # Terminal 2 — Next.js dev server on http://localhost:3000 (proxies /api/* to 127.0.0.1:5097)
 cd frontend
-npm install
-npm run dev
+pnpm install   # or: corepack pnpm install
+pnpm dev       # or: corepack pnpm dev
 ```
 
 Open **http://localhost:3000** for frontend development (set `BACKEND_URL` in `frontend/` to point rewrites at a non-default admin port). Or skip Next.js entirely and open `http://127.0.0.1:5097/` — `dotnet run` serves the embedded export from `frontend/out` when present.
@@ -224,13 +224,13 @@ dotnet publish backend -c Release -r <rid> --self-contained true \
 dotnet build backend
 
 cd frontend
-npm run lint
-npm run build:export   # static export build (runs TypeScript checks)
+pnpm lint
+pnpm build:export   # static export build (runs TypeScript checks)
 ```
 
 ## Repository layout
 
 - `backend/` — ASP.NET Core (.NET 10) server: MCP Streamable HTTP `/mcp`, `/health`, loopback admin API `/api/*`, embedded dashboard middleware (`EmbeddedDashboard`), `ServerControlService` (MCP switch, supervised tunnels, Tailscale login), `DeviceStore` (keys, policies, persistence), `TailscaleTools`.
-- `frontend/` — Next.js 16 (React 19, Tailwind CSS v4) dashboard. Uses `rewrites()` to proxy `/api/*` in dev (`npm run dev`), and `output: "export"` when `NEXT_OUTPUT_EXPORT=1` (`npm run build:export`) for embedding.
+- `frontend/` — Next.js 16 (React 19, Tailwind CSS v4) dashboard using pnpm. Uses `rewrites()` to proxy `/api/*` in dev (`pnpm dev`), and `output: "export"` when `NEXT_OUTPUT_EXPORT=1` (`pnpm build:export`) for embedding.
 - `scripts/build-frontend-export.mjs` — builds the static dashboard export into `frontend/out`.
 - `scripts/publish.sh` — builds and packages self-contained single-file binaries per RID.
