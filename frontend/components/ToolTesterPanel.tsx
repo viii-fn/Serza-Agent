@@ -77,68 +77,68 @@ export function ToolTesterPanel({ devices, mcpEnabled, onExecuted }: ToolTesterP
   const verdict = (() => {
     if (!response) return null;
     if (response.tool === "ping") {
-      return { text: "Reachable (pong)", className: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" };
+      return { text: "Reachable (pong)", className: "border-white/35 bg-coal text-pearl" };
     }
     if (response.tool === "list_tailnet_devices") {
-      return { text: "Listed (no keys exposed)", className: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" };
+      return { text: "Listed (no keys exposed)", className: "border-white/35 bg-coal text-pearl" };
     }
     if (resultObj && resultObj.allowed === false) {
-      return { text: "Denied by policy / key (allowed: false)", className: "border-red-500/40 bg-red-500/10 text-red-200" };
+      return { text: "Denied by policy / key (allowed: false)", className: "hatch-bg border-white/50 bg-black text-pearl" };
     }
     if (resultObj && resultObj.ok === false) {
-      return { text: "Allowed, but device unreachable / command failed", className: "border-amber-500/40 bg-amber-500/10 text-amber-200" };
+      return { text: "Allowed, but device unreachable / command failed", className: "border-dashed border-white/35 bg-black text-silver" };
     }
-    return { text: "Allowed & succeeded", className: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" };
+    return { text: "Allowed & succeeded", className: "silver-fill" };
   })();
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/10 text-violet-300">
-            <PlayIcon className="h-4 w-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-white">Test as Claude</h2>
-            <p className="text-xs text-slate-400">
-              Runs the exact same MCP tool code Claude calls — same access levels and device key checks, tagged{" "}
-              <code className="font-mono text-violet-300">ui-test</code> in Live Activity.
-            </p>
-          </div>
+    <section className="silver-edge">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 px-5 py-5 sm:px-6">
+        <div>
+          <h2 className="font-display text-3xl leading-tight text-pearl">Test as Claude</h2>
+          <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-mist sm:text-sm">
+            Runs the exact same MCP tool code Claude calls — same access levels and device key checks, tagged{" "}
+            <code className="font-mono text-silver">ui-test</code> in Live Activity.
+          </p>
         </div>
         <span
-          className={`rounded-full border px-2.5 py-1 text-[11px] ${
+          className={`tag-silky ${
             mcpEnabled
-              ? "border-slate-700 bg-slate-950/60 text-slate-400"
-              : "border-amber-500/30 bg-amber-500/10 text-amber-200"
+              ? "text-mist"
+              : "border-dashed border-white/30 text-silver"
           }`}
         >
           {mcpEnabled ? "MCP transport: on" : "MCP transport: paused (local test still runs)"}
         </span>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
-        <form onSubmit={(e) => void handleRun(e)} className="space-y-3">
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-graphite/60 px-5 py-2 font-mono text-xs text-mist sm:px-6">
+        <span>POST /api/test/tool</span>
+        <span>source: ui-test</span>
+      </div>
+
+      <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+        <form onSubmit={(e) => void handleRun(e)} className="space-y-4">
           {/* Presets */}
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => applyPreset("list_tailnet_devices")}
-              className="rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-300 hover:border-slate-600 hover:text-white"
+              className="btn-outline px-2.5 py-1 text-[11px]"
             >
               List devices
             </button>
             <button
               type="button"
               onClick={() => applyPreset("ping_tailnet_device", "")}
-              className="rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-300 hover:border-slate-600 hover:text-white"
+              className="btn-outline px-2.5 py-1 text-[11px]"
             >
               Ping (empty key)
             </button>
             <button
               type="button"
               onClick={() => applyPreset("ping_tailnet_device", deviceInfo?.key ?? "")}
-              className="rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-300 hover:border-slate-600 hover:text-white"
+              className="btn-outline px-2.5 py-1 text-[11px]"
             >
               Ping with real key
             </button>
@@ -148,13 +148,13 @@ export function ToolTesterPanel({ devices, mcpEnabled, onExecuted }: ToolTesterP
                 applyPreset("run_command_on_device", deviceInfo?.key ?? "");
                 setCommand("whoami");
               }}
-              className="rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-300 hover:border-slate-600 hover:text-white"
+              className="btn-outline px-2.5 py-1 text-[11px]"
             >
               Run whoami (with key)
             </button>
           </div>
 
-          <label className="block text-xs text-slate-300">
+          <label className="block text-xs text-silver">
             Tool
             <select
               value={tool}
@@ -163,7 +163,7 @@ export function ToolTesterPanel({ devices, mcpEnabled, onExecuted }: ToolTesterP
                 setResponse(null);
                 setError(null);
               }}
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-violet-500/50 focus:outline-none"
+              className="input-silky mt-2 w-full font-mono"
             >
               {TOOLS.map((t) => (
                 <option key={t.value} value={t.value}>
@@ -171,17 +171,17 @@ export function ToolTesterPanel({ devices, mcpEnabled, onExecuted }: ToolTesterP
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-[11px] text-slate-500">{toolHint}</span>
+            <span className="mt-2 block text-[11px] leading-relaxed text-mist">{toolHint}</span>
           </label>
 
           {(tool === "ping_tailnet_device" || tool === "run_command_on_device") && (
             <>
-              <label className="block text-xs text-slate-300">
+              <label className="block text-xs text-silver">
                 Target device
                 <select
                   value={effectiveDevice}
                   onChange={(e) => setDevice(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-violet-500/50 focus:outline-none"
+                  className="input-silky mt-2 w-full"
                 >
                   {effectiveDevice && !devices.some((d) => d.name === effectiveDevice) && (
                     <option value={effectiveDevice}>{effectiveDevice}</option>
@@ -195,49 +195,42 @@ export function ToolTesterPanel({ devices, mcpEnabled, onExecuted }: ToolTesterP
               </label>
 
               {deviceInfo && (
-                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border border-white/10 bg-black px-3 py-2 font-mono text-[11px] text-mist">
                   <span>Policy for {deviceInfo.name}:</span>
-                  <span className={`font-semibold ${
-                    deviceInfo.accessLevel === "Full"
-                      ? "text-emerald-300"
-                      : deviceInfo.accessLevel === "Restricted"
-                        ? "text-amber-300"
-                        : "text-red-300"
-                  }`}
-                  >
+                  <span className="font-semibold text-pearl">
                     {deviceInfo.accessLevel}
                   </span>
                   <span>·</span>
                   <span>{deviceInfo.requireKey ? `key required (…${deviceInfo.keyHint})` : "no key required"}</span>
                   <span>·</span>
-                  <span className={deviceInfo.online ? "text-emerald-300/80" : "text-slate-500"}>
+                  <span className={deviceInfo.online ? "text-silver" : "text-mist"}>
                     {deviceInfo.online ? "online" : "offline"}
                   </span>
                 </div>
               )}
 
-              <label className="block text-xs text-slate-300">
-                deviceKey <span className="text-slate-500">(leave empty to test missing-key behavior)</span>
-                <div className="mt-1.5 flex gap-1.5">
+              <label className="block text-xs text-silver">
+                deviceKey <span className="text-mist">(leave empty to test missing-key behavior)</span>
+                <div className="mt-2 flex gap-1.5">
                   <input
                     type="text"
                     value={deviceKey}
                     onChange={(e) => setDeviceKey(e.target.value)}
                     placeholder={deviceInfo ? `srza_… (key ending ${deviceInfo.keyHint})` : "srza_..."}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-violet-500/50 focus:outline-none"
+                    className="input-silky min-w-0 flex-1 font-mono"
                   />
                   <button
                     type="button"
                     disabled={!deviceInfo?.key}
                     onClick={() => setDeviceKey(deviceInfo?.key ?? "")}
-                    className="shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                    className="btn-outline shrink-0 px-2.5 text-[11px]"
                   >
                     Use key
                   </button>
                   <button
                     type="button"
                     onClick={() => setDeviceKey("")}
-                    className="shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-[11px] text-slate-300 hover:bg-slate-800"
+                    className="btn-outline shrink-0 px-2.5 text-[11px]"
                   >
                     Clear
                   </button>
@@ -247,23 +240,23 @@ export function ToolTesterPanel({ devices, mcpEnabled, onExecuted }: ToolTesterP
           )}
 
           {tool === "run_command_on_device" && (
-            <label className="block text-xs text-slate-300">
+            <label className="block text-xs text-silver">
               Command
               <input
                 type="text"
                 value={command}
                 onChange={(e) => setCommand(e.target.value)}
                 placeholder="whoami"
-                className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-violet-500/50 focus:outline-none"
+                className="input-silky mt-2 w-full font-mono"
               />
             </label>
           )}
 
           {(tool === "ping_tailnet_device" || tool === "run_command_on_device") && (
-            <details className="rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-400">
-              <summary className="cursor-pointer select-none">Advanced options</summary>
-              <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
-                <label className="block text-[11px] text-slate-300">
+            <details className="border border-white/10 bg-black px-3.5 py-2.5 text-xs text-mist">
+              <summary className="cursor-pointer select-none text-silver">Advanced options</summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="block text-[11px] text-silver">
                   Timeout (seconds)
                   <input
                     type="number"
@@ -272,29 +265,29 @@ export function ToolTesterPanel({ devices, mcpEnabled, onExecuted }: ToolTesterP
                     value={timeoutSeconds}
                     onChange={(e) => setTimeoutSeconds(e.target.value)}
                     placeholder={tool === "ping_tailnet_device" ? "10 (3-30)" : "20 (5-60)"}
-                    className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-600"
+                    className="input-silky mt-1.5 w-full font-mono"
                   />
                 </label>
                 {tool === "run_command_on_device" && (
-                  <label className="block text-[11px] text-slate-300">
+                  <label className="block text-[11px] text-silver">
                     SSH user (optional)
                     <input
                       type="text"
                       value={sshUser}
                       onChange={(e) => setSshUser(e.target.value)}
                       placeholder="default"
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-600"
+                      className="input-silky mt-1.5 w-full font-mono"
                     />
                   </label>
                 )}
               </div>
               {tool === "run_command_on_device" && (
-                <label className="mt-2.5 flex items-center gap-2 text-[11px] text-slate-300">
+                <label className="mt-3 flex items-center gap-2.5 text-[11px] text-silver">
                   <input
                     type="checkbox"
                     checked={useSystemSsh}
                     onChange={(e) => setUseSystemSsh(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-violet-500"
+                    className="h-3.5 w-3.5 accent-white"
                   />
                   Use system ssh instead of tailscale ssh
                 </label>
@@ -302,45 +295,43 @@ export function ToolTesterPanel({ devices, mcpEnabled, onExecuted }: ToolTesterP
             </details>
           )}
 
-          <button
-            type="submit"
-            disabled={running}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-violet-400 disabled:opacity-60"
-          >
+          <button type="submit" disabled={running} className="btn-silver w-full py-3 text-sm">
             <PlayIcon className="h-3.5 w-3.5" />
             {running ? "Running tool…" : `Run ${tool}`}
           </button>
         </form>
 
-        <div className="flex min-h-[280px] flex-col rounded-xl border border-slate-800 bg-slate-950/80 p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
-            <div className="flex items-center gap-2 text-xs text-slate-300">
-              <TerminalIcon className="h-3.5 w-3.5 text-violet-300" />
+        <div className="flex min-h-[300px] flex-col border border-white/15 bg-black">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-graphite/60 px-4 py-2.5">
+            <div className="flex items-center gap-2 text-xs text-mist">
+              <TerminalIcon className="h-3.5 w-3.5 text-silver" />
               <span className="font-mono">{response ? response.tool : "Tool output"}</span>
             </div>
             {verdict && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${verdict.className}`}>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className={`border px-2.5 py-1 font-sans text-[11px] font-medium ${verdict.className}`}>
                   {verdict.text}
                 </span>
-                <span className="font-mono text-[11px] text-slate-500">{response?.durationMs} ms</span>
+                <span className="font-mono text-[11px] text-mist">{response?.durationMs} ms</span>
               </div>
             )}
           </div>
 
-          <div className="mt-2.5 flex-1 overflow-auto">
+          <div className="flex-1 overflow-auto p-5">
             {error ? (
-              <div className="rounded-lg border border-red-500/40 bg-red-950/40 p-3 text-xs text-red-200">{error}</div>
+              <div className="border border-white/40 border-l-2 border-l-pearl bg-coal p-4 text-xs leading-relaxed text-pearl">
+                {error}
+              </div>
             ) : response ? (
-              <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-emerald-100/90">
+              <pre className="font-mono text-[13px] leading-6 whitespace-pre-wrap break-words text-pearl/90">
                 {JSON.stringify(response.result, null, 2)}
               </pre>
             ) : (
-              <div className="flex h-full min-h-[220px] flex-col items-center justify-center text-center text-xs text-slate-500">
-                <p className="font-medium text-slate-300">No tool run yet</p>
-                <p className="mt-1.5 max-w-sm leading-relaxed">
+              <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center">
+                <p className="font-display text-2xl text-silver">No tool run yet</p>
+                <p className="mt-2 max-w-sm text-xs leading-relaxed text-mist">
                   Pick a preset or click <strong>Run {tool}</strong> to see the exact JSON Claude receives — then check the
-                  Live Activity feed for the <code className="font-mono text-violet-300">ui-test</code> decision entry.
+                  Live Activity feed for the <code className="font-mono text-silver">ui-test</code> decision entry.
                 </p>
               </div>
             )}

@@ -48,21 +48,22 @@ export function ActivityFeed({ entries }: ActivityFeedProps) {
   const deniedCount = entries.filter((e) => e.outcome === "denied").length;
 
   return (
-    <aside className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/55 p-5 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)]">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <ActivityIcon className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-semibold text-white">Live Activity</h2>
-          <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+    <aside className="flex flex-col self-start border border-white/10 bg-coal lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+        <div className="flex items-center gap-2.5">
+          <ActivityIcon className="h-4 w-4 text-silver" />
+          <h2 className="font-display text-2xl leading-none text-pearl">Live Activity</h2>
+          <span className="border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-silver">
             {entries.length}
           </span>
         </div>
-        <div className="flex rounded-lg border border-slate-800 bg-slate-950/70 p-0.5 text-[11px]">
+        <div className="flex border border-white/15 bg-black p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => setFilter("all")}
-            className={`rounded-md px-2 py-1 transition ${
-              filter === "all" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"
+            aria-pressed={filter === "all"}
+            className={`px-2.5 py-1 transition ${
+              filter === "all" ? "bg-white/10 text-pearl" : "text-mist hover:text-silver"
             }`}
           >
             All
@@ -70,19 +71,23 @@ export function ActivityFeed({ entries }: ActivityFeedProps) {
           <button
             type="button"
             onClick={() => setFilter("denied")}
-            className={`rounded-md px-2 py-1 transition ${
-              filter === "denied" ? "bg-red-500/20 text-red-200" : "text-slate-400 hover:text-slate-200"
+            aria-pressed={filter === "denied"}
+            className={`px-2.5 py-1 transition ${
+              filter === "denied" ? "bg-white/15 text-pearl" : "text-mist hover:text-silver"
             }`}
           >
             Denied{deniedCount > 0 ? ` (${deniedCount})` : ""}
           </button>
         </div>
       </div>
-      <p className="mt-1.5 text-xs text-slate-500">Allow/deny decisions from Claude MCP calls and dashboard changes.</p>
 
-      <div className="mt-4 flex-1 space-y-2.5 overflow-y-auto pr-1 lg:min-h-[240px] max-h-[520px] lg:max-h-none">
+      <p className="px-5 pt-3.5 text-xs leading-relaxed text-mist">
+        Allow/deny decisions from Claude MCP calls and dashboard changes.
+      </p>
+
+      <div className="mt-4 max-h-[520px] flex-1 space-y-3 overflow-y-auto px-5 pb-5 lg:min-h-[240px] lg:max-h-none">
         {visible.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
+          <div className="border border-dashed border-white/15 bg-black p-6 text-center text-xs leading-relaxed text-mist">
             {entries.length === 0
               ? "No activity yet. Change a device policy above or ask Claude to ping a device."
               : "No denied attempts yet — nice!"}
@@ -93,46 +98,48 @@ export function ActivityFeed({ entries }: ActivityFeedProps) {
             return (
               <div
                 key={entry.id}
-                className={`rounded-xl border p-3 text-xs ${
+                className={`border bg-black p-3.5 text-xs ${
                   allowed
-                    ? "border-slate-800/90 bg-slate-950/50"
-                    : "border-red-950/90 bg-red-950/15"
+                    ? "border-white/10"
+                    : "border-white/35 border-l-2 border-l-pearl"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <span
-                      className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${
-                        allowed ? "bg-emerald-500/20 text-emerald-300" : "bg-red-500/25 text-red-300"
+                      className={`inline-flex h-4 w-4 items-center justify-center text-[10px] font-bold ${
+                        allowed
+                          ? "bg-pearl text-black"
+                          : "hatch-bg border border-white/50 text-pearl"
                       }`}
                     >
                       {allowed ? <CheckIcon className="h-2.5 w-2.5" /> : "×"}
                     </span>
-                    <span className="font-mono font-semibold text-slate-200">
+                    <span className="font-mono text-xs font-medium text-pearl">
                       {ACTION_LABELS[entry.action] ?? entry.action}
                     </span>
                   </div>
-                  <span className="shrink-0 text-[10px] text-slate-500" title={formatClock(entry.timestamp)}>
+                  <span className="shrink-0 font-mono text-[10px] text-mist" title={formatClock(entry.timestamp)}>
                     {formatRelativeTime(entry.timestamp)}
                   </span>
                 </div>
 
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-slate-200">{entry.deviceName || "(unspecified)"}</span>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-silver">{entry.deviceName || "(unspecified)"}</span>
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                    className={`border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider ${
                       entry.source === "mcp"
-                        ? "bg-sky-500/15 text-sky-300"
+                        ? "border-white/20 bg-coal text-silver"
                         : entry.source === "ui-test"
-                          ? "bg-violet-500/15 text-violet-300"
-                          : "bg-slate-800 text-slate-400"
+                          ? "border-silver/50 bg-white/10 text-pearl"
+                          : "border-white/10 bg-coal text-mist"
                     }`}
                   >
                     {entry.source}
                   </span>
                 </div>
 
-                <p className={`mt-1 leading-relaxed break-words ${allowed ? "text-slate-400" : "text-red-200/85"}`}>
+                <p className={`mt-1.5 leading-relaxed break-words ${allowed ? "text-mist" : "text-silver"}`}>
                   {entry.reason}
                 </p>
               </div>
